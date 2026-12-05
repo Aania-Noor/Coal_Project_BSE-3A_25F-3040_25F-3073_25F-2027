@@ -1009,7 +1009,18 @@ Tile_Is_Flag:
 Flag_No_Banner:
     pop bp
     ret 6
-
+Draw_Mushroom:
+    cmp byte [Mush_Active], 1
+    jne near Draw_Mush_Done
+    mov ax, [Mush_X]
+    sub ax, [Camera_X]
+    push ax
+    push word [Mush_Y]
+    push Spr_Mush_Unique
+    push 0
+    call Draw_Sprite
+Draw_Mush_Done:
+    ret
 ;incomplete
 
 	; Convert world pixel coordinates (AX, BX) into a level map array index in DI.
@@ -1058,6 +1069,85 @@ Test_Solid_At:
 Not_Solid:
     xor al, al
     pop di
+    ret
+	
+	; Convert world pixel coordinates (AX, BX) into a level map array index in DI.
+	; Trigger brick breaking or question block rewards when hit from below.
+Hit_Block_At:
+    push di
+    call Get_Tile_Index
+    cmp di, MAP_TILES
+    jae near Hit_Blk_Done
+    mov al, [Map_Working + di]
+    cmp al, 2
+    jne near Check_Q_Coin
+    cmp byte [Mario_Hp], 2
+    jne near Hit_Blk_Done
+    mov byte [Map_Working + di], 0
+    mov ax, 50
+    call Spawn_Popup
+    push 0
+    push 50
+    call Add_Score32
+    jmp Hit_Blk_Done
+Check_Q_Coin:
+    cmp al, 3
+    jne near Check_Q_Mush
+    mov byte [Map_Working + di], 5
+    call Add_Coin
+    mov ax, 200
+    call Spawn_Popup
+    push 0
+    push 200
+    call Add_Score32
+    jmp Hit_Blk_Done
+	; Spawn a mushroom power up above a mushroom question block.
+Check_Q_Mush:
+    cmp al, 4
+    jne near Hit_Blk_Done
+    mov byte [Map_Working + di], 5
+    mov byte [Mush_Active], 1
+    and ax, 0FFF0h
+    mov [Mush_X], ax
+    and bx, 0FFF0h
+    sub bx, TILE_SIZE
+    mov [Mush_Y], bx
+    mov word [Mush_Vx], 1
+    mov word [Mush_Vy], 0
+Hit_Blk_Done:
+    pop di
+    ret
+
+	; Move the active power-up mushroom, reverse it at walls, and apply gravity.
+Update_Mushroom:
+    cmp byte [Mush_Active], 1
+    jne near Mush_Done
+    mov ax, [Mush_Vx]
+    add [Mush_X], ax
+    mov ax, [Mush_X]
+    add ax, 8
+    mov bx, [Mush_Y]
+    add bx, 8
+    call Test_Solid_At
+    cmp al, 1
+    jne near Mush_Fall
+    neg word [Mush_Vx]
+	; Apply downward gravity to the mushroom and snap it onto solid ground.
+Mush_Fall:
+    add word [Mush_Y], 2
+    mov ax, [Mush_X]
+    add ax, 8
+    mov bx, [Mush_Y]
+    add bx, TILE_SIZE
+    call Test_Solid_At
+    cmp al, 1
+    jne near Mush_Check_Pit
+    and word [Mush_Y], 0FFF0h
+Mush_Check_Pit:
+    cmp word [Mush_Y], LEVEL_H
+    jl near Mush_Done
+    mov byte [Mush_Active], 0
+Mush_Done:
     ret
 	; incomplete code
 	Draw_Hud:
