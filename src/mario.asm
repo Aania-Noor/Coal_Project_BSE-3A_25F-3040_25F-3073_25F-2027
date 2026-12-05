@@ -239,7 +239,456 @@ Skip_Old_Timer:
     pop ds
     pop ax
     iret
-; game states (maheen)
+
+; GAME STATES
+State_Title:
+    mov bl, KEY_UP
+    xor bh, bh
+    cmp byte [Key_Table + bx], 1
+    jne near Title_Chk_Down
+    mov byte [Menu_Choice], 0
+	; Move menu selector arrow down to EXIT.
+Title_Chk_Down:
+    mov bl, KEY_DOWN
+    xor bh, bh
+    cmp byte [Key_Table + bx], 1
+    jne near Title_Chk_Esc
+    mov byte [Menu_Choice], 1
+	; Exit immediately if Esc is pressed on the title screen.
+Title_Chk_Esc:
+    mov bl, KEY_ESC
+    xor bh, bh
+    cmp byte [Key_Table + bx], 1
+    jne near Title_Chk_Enter
+    mov byte [Key_Table + bx], 0
+    mov byte [Game_State], ST_EXIT
+    jmp Main_Loop
+Title_Chk_Enter:
+    mov bl, KEY_ENTER
+    xor bh, bh
+    cmp byte [Key_Table + bx], 1
+    jne near Draw_Title
+    mov byte [Key_Table + bx], 0
+    cmp byte [Menu_Choice], 0
+    jne near Title_Exit_Pick
+    call New_Game
+    mov byte [Game_State], ST_PLAYING
+    jmp Main_Loop
+	; Switch game state to exit when EXIT is selected.
+Title_Exit_Pick:
+    mov byte [Game_State], ST_EXIT
+    jmp Main_Loop
+	; Render the title screen background, logo box, menu options, and sprites.
+Draw_Title:
+    push COL_SKY
+    call Clear_Buffer
+    ; Ground
+    push 0
+    push 176
+    push SCREEN_W
+    push 24
+    push COL_BROWN
+    call Fill_Rect
+    push 0
+    push 172
+    push SCREEN_W
+    push 4
+    push COL_GREEN
+    call Fill_Rect
+    ; Decorative clouds on Title Screen
+    push 40
+    push 24
+    call Draw_Cloud
+    push 220
+    push 32
+    call Draw_Cloud
+    ; Title Box
+    push 44
+    push 22
+    push 232
+    push 44
+    push COL_RED
+    call Fill_Rect
+    push 46
+    push 24
+    push 228
+    push 40
+    push COL_BLACK
+    call Fill_Rect
+    push 76
+    push 32
+    push COL_YELLOW
+    push Str_Title1
+    call Draw_String
+    push 136
+    push 48
+    push COL_WHITE
+    push Str_Title2
+    call Draw_String
+    ; Menu Box
+    push 92
+    push 84
+    push 136
+    push 52
+    push COL_WHITE
+    call Fill_Rect
+    push 94
+    push 86
+    push 132
+    push 48
+    push COL_BLACK
+    call Fill_Rect
+    push 120
+    push 96
+    push COL_YELLOW
+    push Str_Start
+    call Draw_String
+    push 120
+    push 116
+    push COL_WHITE
+    push Str_Exit
+    call Draw_String
+    ; Selector Arrow
+    mov ax, 96
+    cmp byte [Menu_Choice], 0
+    je near Draw_Title_Arrow
+    mov ax, 116
+Draw_Title_Arrow:
+    push 106
+    push ax
+    push COL_LRED
+    push 62
+    call Draw_Char
+    push 68
+    push 156
+    push COL_WHITE
+    push Str_Credits
+    call Draw_String
+    ; Mario & Goomba preview
+    push 48
+    push 156
+    push Spr_Mario_Small
+    push 0
+    call Draw_Sprite
+    push 256
+    push 156
+    push Spr_Goomba
+    push 0
+    call Draw_Sprite
+    call Flip_Buffer
+    jmp Main_Loop
+	; Handle active gameplay state: check pause exit keys and run frame updates
+State_Playing:
+    mov bl, KEY_P
+    xor bh, bh
+    cmp byte [Key_Table + bx], 1
+    jne near Play_Chk_Esc
+    mov byte [Key_Table + bx], 0
+    mov byte [Game_State], ST_PAUSED
+    jmp Main_Loop
+Play_Chk_Esc:
+    mov bl, KEY_ESC
+    xor bh, bh
+    cmp byte [Key_Table + bx], 1
+    jne near Play_Step
+    mov byte [Key_Table + bx], 0
+    mov byte [Game_State], ST_TITLE
+    jmp Main_Loop
+	; Update Mario, enemies, mushroom, collisions, and score popups
+Play_Step:
+    call Update_Mario
+    call Update_Enemies
+    call Update_Mushroom
+    call Check_Entities
+    call Update_Popup
+    cmp byte [Mario_Invuln], 0
+    je near Play_Clock
+    dec byte [Mario_Invuln]
+Play_Clock:
+    inc byte [Sec_Ticks]
+    cmp byte [Sec_Ticks], TICKS_PER_SEC
+    jb near Play_Pit_Chk
+    mov byte [Sec_Ticks], 0
+    cmp word [Game_Time], 0
+    je near Play_Time_Zero
+    dec word [Game_Time]
+    cmp word [Game_Time], 0
+    jne near Play_Pit_Chk
+	; Trigger death if the level timer reaches zero.
+Play_Time_Zero:
+    mov byte [Death_Pit], 0
+    call Trigger_Death
+    jmp Main_Loop
+Play_Pit_Chk:
+    mov ax, [Mario_Y]
+    cmp ax, LEVEL_H
+    jl near Play_Win_Chk
+    mov byte [Death_Pit], 1
+    call Trigger_Death
+    jmp Main_Loop
+Play_Win_Chk:
+    cmp byte [Level_Won], 1
+    jne near Play_Cam
+    mov byte [Game_State], ST_WINSEQ
+    mov byte [Seq_Timer], TICKS_PER_SEC
+    jmp Main_Loop
+	; Update the scrolling camera and render the current gameplay frame.
+Play_Cam:
+    call Update_Camera
+    call Render_Scene
+    call Flip_Buffer
+    jmp Main_Loop
+State_Paused:
+    mov bl, KEY_P
+    xor bh, bh
+    cmp byte [Key_Table + bx], 1
+    jne near Pause_Chk_Esc
+    mov byte [Key_Table + bx], 0
+    mov byte [Game_State], ST_PLAYING
+    jmp Main_Loop
+Pause_Chk_Esc:
+    mov bl, KEY_ESC
+    xor bh, bh
+    cmp byte [Key_Table + bx], 1
+    jne near Draw_Pause
+    mov byte [Key_Table + bx], 0
+    mov byte [Game_State], ST_TITLE
+    jmp Main_Loop
+	; Draw the frozen gameplay scene with the PAUSED overlay box.
+Draw_Pause:
+    call Render_Scene
+    push 88
+    push 76
+    push 144
+    push 48
+    push COL_WHITE
+    call Fill_Rect
+    push 90
+    push 78
+    push 140
+    push 44
+    push COL_BLACK
+    call Fill_Rect
+    push 136
+    push 88
+    push COL_YELLOW
+    push Str_Paused
+    call Draw_String
+    push 100
+    push 104
+    push COL_WHITE
+    push Str_Resume
+    call Draw_String
+    call Flip_Buffer
+    jmp Main_Loop
+	; Animate Marios death hop and fall before decrementing lives
+State_Dying:
+    mov ax, [Mario_Vy]
+    add ax, 64
+    mov [Mario_Vy], ax
+    xor bx, bx
+    mov bl, [Mario_Y_Sub]
+    add bx, ax
+    mov [Mario_Y_Sub], bl
+    mov al, bh
+    cbw
+    add [Mario_Y], ax
+    call Render_Scene
+    call Flip_Buffer
+    dec byte [Seq_Timer]
+    jnz near Main_Loop
+    dec byte [Lives]
+    cmp byte [Lives], 0
+    jle near Die_To_Over
+    mov byte [Game_State], ST_LIFELOST
+    mov byte [Seq_Timer], 72
+    jmp Main_Loop
+Die_To_Over:
+    mov byte [Game_State], ST_GAMEOVER
+    jmp Main_Loop
+	; Display the World 1-1 lives-left screen for two seconds before restarting.
+State_Lifelost:
+    push COL_BLACK
+    call Clear_Buffer
+    push 124
+    push 60
+    push COL_WHITE
+    push Str_World
+    call Draw_String
+    push 112
+    push 92
+    push Spr_Mario_Small
+    push 0
+    call Draw_Sprite
+    push 140
+    push 96
+    push COL_WHITE
+    push 120
+    call Draw_Char
+    xor ax, ax
+    mov al, [Lives]
+    push 160
+    push 96
+    push COL_WHITE
+    push ax
+    push 1
+    call Draw_Number
+    push 120
+    push 136
+    push COL_YELLOW
+    push Str_Lifelost
+    call Draw_String
+    call Flip_Buffer
+    dec byte [Seq_Timer]
+    jnz near Main_Loop
+    call Reset_Level
+    mov byte [Game_State], ST_PLAYING
+    jmp Main_Loop
+State_Winseq:
+    call Update_Popup
+    mov bx, 128
+    cmp byte [Mario_Hp], 1
+    jne near Win_Slide_Chk
+    mov bx, 144
+Win_Slide_Chk:
+    mov ax, [Mario_Y]
+    cmp ax, bx
+    jge near Win_Walk_Castle
+    add word [Mario_Y], 2
+    jmp Win_Render
+	; Walk Mario toward the castle door and calculate the remaining time bonus.
+Win_Walk_Castle:
+    inc word [Mario_X]
+    dec byte [Seq_Timer]
+    jnz near Win_Render
+    mov ax, [Game_Time]
+    mov bx, 50
+    mul bx
+    mov [Time_Bonus], ax
+    push dx
+    push ax
+    call Add_Score32
+    mov byte [Game_State], ST_COMPLETE
+    jmp Main_Loop
+Win_Render:
+    call Render_Scene
+    call Flip_Buffer
+    jmp Main_Loop
+State_Complete:
+    mov bl, KEY_ENTER
+    xor bh, bh
+    cmp byte [Key_Table + bx], 1
+    jne near Draw_Complete
+    mov byte [Key_Table + bx], 0
+    mov byte [Game_State], ST_TITLE
+    jmp Main_Loop
+	; Render the Level Complete summary screen with score, coins, and time bonus.
+Draw_Complete:
+    push COL_BLACK
+    call Clear_Buffer
+    push 24
+    push 16
+    push 272
+    push 168
+    push COL_YELLOW
+    call Fill_Rect
+    push 26
+    push 18
+    push 268
+    push 164
+    push COL_BLACK
+    call Fill_Rect
+    push 104
+    push 32
+    push COL_YELLOW
+    push Str_Complete
+    call Draw_String
+    push 64
+    push 64
+    push COL_WHITE
+    push Str_Lbl_Score
+    call Draw_String
+    push 176
+    push 64
+    push COL_WHITE
+    call Draw_Score6
+    push 64
+    push 84
+    push COL_WHITE
+    push Str_Lbl_Coins
+    call Draw_String
+    xor ax, ax
+    mov al, [Coins]
+    push 176
+    push 84
+    push COL_WHITE
+    push ax
+    push 2
+    call Draw_Number
+    push 64
+    push 104
+    push COL_WHITE
+    push Str_Lbl_Bonus
+    call Draw_String
+    push 176
+    push 104
+    push COL_YELLOW
+    push word [Time_Bonus]
+    push 4
+    call Draw_Number
+    push 68
+    push 150
+    push COL_LGREEN
+    push Str_Enter_Cont
+    call Draw_String
+    call Flip_Buffer
+    jmp Main_Loop
+State_Gameover:
+    mov bl, KEY_ENTER
+    xor bh, bh
+    cmp byte [Key_Table + bx], 1
+    jne near Draw_Gameover
+    mov byte [Key_Table + bx], 0
+    mov byte [Game_State], ST_TITLE
+    jmp Main_Loop
+	; Wait for Enter on the Game Over screen to return to the title.
+Draw_Gameover:
+    push COL_BLACK
+    call Clear_Buffer
+    push 24
+    push 24
+    push 272
+    push 152
+    push COL_RED
+    call Fill_Rect
+    push 26
+    push 26
+    push 268
+    push 148
+    push COL_BLACK
+    call Fill_Rect
+    push 124
+    push 52
+    push COL_LRED
+    push Str_Gameover
+    call Draw_String
+    push 80
+    push 92
+    push COL_WHITE
+    push Str_Final_Sc
+    call Draw_String
+    push 188
+    push 92
+    push COL_YELLOW
+    call Draw_Score6
+    push 68
+    push 144
+    push COL_LGREEN
+    push Str_Enter_Cont
+    call Draw_String
+    call Flip_Buffer
+    jmp Main_Loop
+	; Restore original interrupt vectors, return to text mode, and exit to DOS.
 Exit_Dos:
     call Unhook_Ints
     mov ax, 0003h
