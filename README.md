@@ -8,7 +8,6 @@ Maheen Waheed	25F-3040
 Module 2, Module 4 (shared), Module 5, Module 7, Module 8, Module 13 (shared)
 Uswa Fatima	25F-3073	
 Module 4 (shared), Module 6, Module 9, Module 10, Module 11, Module 12 (shared), Module 14
-Repo Link: https://github.com/Aania-Noor/Coal_Project_BSE-3A_25F-3040_25F-3073_25F-3027.git 
 
 Declaration
 We, Aania Noor , Maheen Waheed and Uswa Fatima, hereby declare that the project titled "Super Mario Engine" submitted for the course EL2003 – Computer Organization and Assembly Language is our original work. 
