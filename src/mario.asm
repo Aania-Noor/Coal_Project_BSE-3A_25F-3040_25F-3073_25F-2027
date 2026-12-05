@@ -745,6 +745,52 @@ Spr_Row_Loop:
     shl ax, 6
     add di, ax
     xor cx, cx
+	
+Spr_Col_Loop:
+    mov ax, [bp+10]
+    add ax, cx
+    cmp ax, 0
+    jl near Spr_Next_Col
+    cmp ax, SCREEN_W
+    jge near Spr_Next_Col
+    push bx
+    mov bx, cx
+    test word [bp+4], 1
+    jz near Spr_No_Flip
+    mov bx, 15
+    sub bx, cx
+Spr_No_Flip:
+    mov al, [si + bx]
+    pop bx
+    cmp al, 0
+    je near Spr_Next_Col
+    push di
+    add di, [bp+10]
+    add di, cx
+    mov [es:di], al
+    pop di
+Spr_Next_Col:
+    inc cx
+    cmp cx, TILE_SIZE
+    jl near Spr_Col_Loop
+Spr_Next_Row:
+    add si, TILE_SIZE
+    inc bx
+    cmp bx, dx
+    jl near Spr_Row_Loop
+	; Restore registers and return from sprite drawing.
+Spr_End:
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    pop bp
+    ret 8
+	; Convert the 32 bit score into six zero padded decimal digits and draw them.
+
 ;incomplete code------------	
 Draw_Score6:
     push bp
