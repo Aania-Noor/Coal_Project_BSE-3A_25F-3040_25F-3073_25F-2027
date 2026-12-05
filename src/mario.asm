@@ -1458,20 +1458,6 @@ Tile_Is_Flag:
 Flag_No_Banner:
     pop bp
     ret 6
-Draw_Mushroom:
-    cmp byte [Mush_Active], 1
-    jne near Draw_Mush_Done
-    mov ax, [Mush_X]
-    sub ax, [Camera_X]
-    push ax
-    push word [Mush_Y]
-    push Spr_Mush_Unique
-    push 0
-    call Draw_Sprite
-Draw_Mush_Done:
-    ret
-;incomplete
-
 	; Convert world pixel coordinates (AX, BX) into a level map array index in DI.
 Get_Tile_Index:
     cmp bx, 0
@@ -1832,12 +1818,6 @@ Stomp_1up:
     inc byte [Lives]
     ret
 ; Scene Rendering, Clouds Scenery, Hud and Font
-
-
-
-
-
-
 
 Draw_Mushroom:
     cmp byte [Mush_Active], 1
@@ -2354,7 +2334,7 @@ Cam_Left_Wall:
     mov [Mario_X], ax
     mov word [Mario_Vx], 0
 Cam_Ok:
-    ret where to add
+    ret
 ; SPRITES
 ; Small Mario standing sprite (16x16) in detailed NES style.
 Spr_Mario_Small:
