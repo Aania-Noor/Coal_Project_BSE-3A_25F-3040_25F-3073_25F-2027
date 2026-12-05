@@ -186,6 +186,189 @@ Reset_Level:
     ret
 ; incomplete code
 
+Draw_Map:
+    mov ax, [Camera_X]
+    shr ax, 4
+    mov [First_Col], ax
+    mov word [Cur_Row], 1
+Map_Row_Loop:
+    mov word [Cur_Col], 0
+Map_Col_Loop:
+    mov ax, [First_Col]
+    add ax, [Cur_Col]
+    cmp ax, MAP_COLS
+    jge near Next_Map_Row
+    mov bx, [Cur_Row]
+    imul bx, MAP_COLS
+    add bx, ax
+    mov al, [Map_Working + bx]
+    cmp al, 0
+    je near Next_Map_Col
+    mov cx, [Cur_Col]
+    shl cx, 4
+    mov dx, [Camera_X]
+    and dx, 15
+    sub cx, dx
+    mov dx, [Cur_Row]
+    shl dx, 4
+    push cx
+    push dx
+    push ax
+    call Draw_Tile_Sprite
+Next_Map_Col:
+    inc word [Cur_Col]
+    cmp word [Cur_Col], VIEW_COLS
+    jl near Map_Col_Loop
+Next_Map_Row:
+    inc word [Cur_Row]
+    cmp word [Cur_Row], MAP_ROWS
+    jl near Map_Row_Loop
+    ret
+Draw_Tile_Sprite:
+    push bp
+    mov bp, sp
+    mov al, [bp+4]
+    cmp al, 1
+    je near Tile_Is_Gnd
+    cmp al, 2
+    je near Tile_Is_Brick
+    cmp al, 3
+    je near Tile_Is_Q
+    cmp al, 4
+    je near Tile_Is_Q
+    cmp al, 5
+    je near Tile_Is_Empty
+    cmp al, 6
+    je near Tile_Is_PipeTop
+    cmp al, 7
+    je near Tile_Is_PipeTop
+    cmp al, 10
+    je near Tile_Is_Stair
+    cmp al, 11
+    je near Tile_Is_Coin
+    cmp al, 12
+    je near Tile_Is_Flag
+    push word [bp+8]
+    push word [bp+6]
+    push TILE_SIZE
+    push TILE_SIZE
+    push COL_GREEN
+    call Fill_Rect
+    mov ax, [bp+8]
+    add ax, 2
+    push ax
+    push word [bp+6]
+    push 4
+    push TILE_SIZE
+    push COL_LGREEN
+    call Fill_Rect
+    pop bp
+    ret 6
+	; Draw the top lip and rim outline of a warp pipe.
+Tile_Is_PipeTop:
+    push word [bp+8]
+    push word [bp+6]
+    push TILE_SIZE
+    push TILE_SIZE
+    push COL_GREEN
+    call Fill_Rect
+    push word [bp+8]
+    push word [bp+6]
+    push TILE_SIZE
+    push 4
+    push COL_LGREEN
+    call Fill_Rect
+    mov ax, [bp+6]
+    add ax, 4
+    push word [bp+8]
+    push ax
+    push TILE_SIZE
+    push 2
+    push COL_BLACK
+    call Fill_Rect
+    pop bp
+    ret 6
+	; Draw a ground tile with brown dirt and a green grass top strip.
+Tile_Is_Gnd:
+    push word [bp+8]
+    push word [bp+6]
+    push TILE_SIZE
+    push TILE_SIZE
+    push COL_BROWN
+    call Fill_Rect
+    push word [bp+8]
+    push word [bp+6]
+    push TILE_SIZE
+    push 3
+    push COL_LGREEN
+    call Fill_Rect
+    pop bp
+    ret 6
+Tile_Is_Brick:
+    push word [bp+8]
+    push word [bp+6]
+    push Spr_Brick_Unique
+    push 0
+    call Draw_Sprite
+    pop bp
+    ret 6
+Tile_Is_Q:
+    push word [bp+8]
+    push word [bp+6]
+    push Spr_QBlock_Unique
+    push 0
+    call Draw_Sprite
+    pop bp
+    ret 6
+Tile_Is_Empty:
+    push word [bp+8]
+    push word [bp+6]
+    push Spr_Empty_Unique
+    push 0
+    call Draw_Sprite
+    pop bp
+    ret 6
+Tile_Is_Stair:
+    push word [bp+8]
+    push word [bp+6]
+    push Spr_Stair_Unique
+    push 0
+    call Draw_Sprite
+    pop bp
+    ret 6
+Tile_Is_Coin:
+    push word [bp+8]
+    push word [bp+6]
+    push Spr_Coin_Unique
+    push 0
+    call Draw_Sprite
+    pop bp
+    ret 6
+Tile_Is_Flag:
+    mov ax, [bp+8]
+    add ax, 6
+    push ax
+    push word [bp+6]
+    push 4
+    push TILE_SIZE
+    push COL_WHITE
+    call Fill_Rect
+    cmp word [bp+6], 32
+    jne near Flag_No_Banner
+    mov ax, [bp+8]
+    sub ax, 8
+    push ax
+    push 34
+    push 14
+    push 10
+    push COL_LRED
+    call Fill_Rect
+Flag_No_Banner:
+    pop bp
+    ret 6
+
+;incomplete
+
 	; Convert world pixel coordinates (AX, BX) into a level map array index in DI.
 Get_Tile_Index:
     cmp bx, 0
