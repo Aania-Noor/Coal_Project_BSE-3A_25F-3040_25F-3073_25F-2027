@@ -239,7 +239,7 @@ Skip_Old_Timer:
     pop ds
     pop ax
     iret
-; game states
+; game states (maheen)
 Exit_Dos:
     call Unhook_Ints
     mov ax, 0003h
@@ -1145,6 +1145,27 @@ Str_Done:
     pop ax
     pop bp
     ret 8
+	; Camera, Mushroon and Enemies 
+; Advance the camera when Mario passes screen center without ever scrolling left.
+Update_Camera:
+    mov ax, [Mario_X]
+    sub ax, 160
+    cmp ax, [Camera_X]
+    jle near Cam_Left_Wall
+    cmp ax, MAX_CAM_X
+    jle near Set_Cam_X
+    mov ax, MAX_CAM_X
+	; Set the new horizontal camera offset.
+Set_Cam_X:
+    mov [Camera_X], ax
+Cam_Left_Wall:
+    mov ax, [Camera_X]
+    cmp [Mario_X], ax
+    jge near Cam_Ok
+    mov [Mario_X], ax
+    mov word [Mario_Vx], 0
+Cam_Ok:
+    ret where to add
 ; SPRITES
 ; Small Mario standing sprite (16x16) in detailed NES style.
 Spr_Mario_Small:
