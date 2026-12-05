@@ -58,7 +58,93 @@ MAX_LIVES       EQU 99
 START_TIME      EQU 300
 TICKS_PER_SEC   EQU 36
 MAX_COINS       EQU 100
-;Body
+; Entry point: allocate off screen buffer memory.
+Start:
+    cld
+    mov ah, 4Ah
+    mov bx, BUF_PARAGRAPHS
+    int 21h
+    mov ah, 48h
+    mov bx, BUF_PARAGRAPHS
+    int 21h
+    jc near Use_Next_Seg
+    mov [Buffer_Seg], ax
+    jmp Init_Game
+	; Fallback if DOS allocation fails: use next 64 KB segment.
+Use_Next_Seg:
+    mov ax, cs
+    add ax, BUF_PARAGRAPHS
+    mov [Buffer_Seg], ax
+	; Hook interrupts, switch to VGA Mode 13h, and enter title state.
+Init_Game:
+    call Hook_Ints
+    mov ax, 0013h
+    int 10h
+    mov byte [Game_State], ST_TITLE
+    mov byte [Menu_Choice], 0
+	; Main game loop executed once per timer tick.
+Main_Loop:
+    mov al, [Tick_Flag]
+	; Wait until the timer interrupt increments the tick flag.
+Wait_Tick:
+    cmp al, [Tick_Flag]
+    je near Wait_Tick
+    xor bx, bx
+    mov bl, [Game_State]
+    cmp bl, ST_EXIT
+    jne near Check_St_Title
+    jmp Exit_Dos
+	; Check if the game is currently in the title state.
+Check_St_Title:
+    cmp bl, ST_TITLE
+    jne near Check_St_Play
+    jmp State_Title
+	; Check if the game is currently in the playing state.
+Check_St_Play:
+    cmp bl, ST_PLAYING
+    jne near Check_St_Pause
+    jmp State_Playing
+	; Check if the game is currently paused.
+Check_St_Pause:
+    cmp bl, ST_PAUSED
+    jne near Check_St_Die
+    jmp State_Paused
+	; Check if Mario is in the dying animation state.
+Check_St_Die:
+    cmp bl, ST_DYING
+    jne near Check_St_Life
+    jmp State_Dying
+	; Check if the life lost screen should be shown.
+Check_St_Life:
+    cmp bl, ST_LIFELOST
+    jne near Check_St_Win
+    jmp State_Lifelost
+	; Check if the flagpole win sequence is active.
+Check_St_Win:
+    cmp bl, ST_WINSEQ
+    jne near Check_St_Comp
+    jmp State_Winseq
+	; Check if the level complete screen should be shown.
+Check_St_Comp:
+    cmp bl, ST_COMPLETE
+    jne near Check_St_Over
+    jmp State_Complete
+	; Check if the game over screen should be shown.
+Check_St_Over:
+    cmp bl, ST_GAMEOVER
+    jne near Main_Loop
+    jmp State_Gameover
+; interrupts remaining
+Exit_Dos:
+    call Unhook_Ints
+    mov ax, 0003h
+    int 10h
+    mov ax, 4C00h
+    int 21h
+
+
+;incomplete code------------	
+
 ; SPRITES
 ; Small Mario standing sprite (16x16) in detailed NES style.
 Spr_Mario_Small:
