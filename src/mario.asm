@@ -184,7 +184,55 @@ Reset_Level:
     pop es
     pop ds
     ret
+; incomplete code
 
+	; Convert world pixel coordinates (AX, BX) into a level map array index in DI.
+Get_Tile_Index:
+    cmp bx, 0
+    jl near Bad_Tile_Idx
+    cmp bx, LEVEL_H
+    jge near Bad_Tile_Idx
+    cmp ax, 0
+    jl near Bad_Tile_Idx
+    cmp ax, LEVEL_W
+    jge near Bad_Tile_Idx
+    push ax
+    push bx
+    shr bx, 4
+    mov ax, bx
+    mov bl, MAP_COLS
+    mul bl
+    mov di, ax
+    pop bx
+    pop ax
+    push ax
+    shr ax, 4
+    add di, ax
+    pop ax
+    ret
+Bad_Tile_Idx:
+    mov di, MAP_TILES
+    ret
+	; Return AL = 1 if the tile at (AX, BX) is solid, or 0 otherwise.
+Test_Solid_At:
+    push di
+    call Get_Tile_Index
+    cmp di, MAP_TILES
+    jae near Not_Solid
+    mov al, [Map_Working + di]
+    cmp al, 0
+    je near Not_Solid
+    cmp al, 11
+    je near Not_Solid
+    cmp al, 12
+    je near Not_Solid
+    mov al, 1
+    pop di
+    ret
+Not_Solid:
+    xor al, al
+    pop di
+    ret
 ;incomplete code------------	
 
 ; SPRITES
