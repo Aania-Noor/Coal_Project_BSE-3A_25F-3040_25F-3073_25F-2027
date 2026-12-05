@@ -184,6 +184,122 @@ Reset_Level:
     pop es
     pop ds
     ret
+	; Spawn a floating +points popup above Mario.
+Spawn_Popup:
+    push ax
+    mov [Popup_Val], ax
+    mov ax, [Mario_X]
+    mov [Popup_X], ax
+    mov ax, [Mario_Y]
+    sub ax, 10
+    cmp ax, 18
+    jge near Pop_Y_Ok
+    mov ax, 18
+	; Clamp popup Y coordinate so it never overlaps the top HUD bar.
+Pop_Y_Ok:
+    mov [Popup_Y], ax
+    mov byte [Popup_Timer], TICKS_PER_SEC
+    pop ax
+    ret
+Spawn_Popup_At:
+    push ax
+    mov [Popup_Val], ax
+    mov [Popup_X], bx
+    sub dx, 10
+    cmp dx, 18
+    jge near PopAt_Y_Ok
+    mov dx, 18
+	; Clamp custom popup Y coordinate below the HUD strip.
+PopAt_Y_Ok:
+    mov [Popup_Y], dx
+    mov byte [Popup_Timer], TICKS_PER_SEC
+    pop ax
+    ret
+Update_Popup:
+    cmp byte [Popup_Timer], 0
+    je near Upd_Pop_Done
+    dec byte [Popup_Timer]
+    test byte [Popup_Timer], 1
+    jnz near Upd_Pop_Done
+    cmp word [Popup_Y], 18
+    jle near Upd_Pop_Done
+    dec word [Popup_Y]
+	; Exit popup update when no popup is currently active.
+Upd_Pop_Done:
+    ret
+	; Draw the active floating score popup (+points) on screen.
+Draw_Popup:
+    cmp byte [Popup_Timer], 0
+    je near Draw_Pop_Done
+    mov ax, [Popup_X]
+    sub ax, [Camera_X]
+    cmp ax, 0
+    jl near Draw_Pop_Done
+    cmp ax, 280
+    jg near Draw_Pop_Done
+    push ax
+    push word [Popup_Y]
+    push COL_YELLOW
+    push 43
+    call Draw_Char
+    add ax, 8
+    mov bx, [Popup_Val]
+    mov cx, 3
+    cmp bx, 100
+    jae near Pop_Chk_4Dig
+    mov cx, 2
+    jmp Pop_Draw_Num
+	; Check if the popup value has four digits before drawing.
+Pop_Chk_4Dig:
+    cmp bx, 1000
+    jb near Pop_Draw_Num
+    mov cx, 4
+Pop_Draw_Num:
+    push ax
+    push word [Popup_Y]
+    push COL_YELLOW
+    push bx
+    push cx
+    call Draw_Number
+Draw_Pop_Done:
+    ret
+	; Add a 32 bit point value to the players score using ADD ADC.
+Add_Score32:
+    push bp
+    mov bp, sp
+    push ax
+    push dx
+    mov ax, [bp+4]
+    mov dx, [bp+6]
+    add [Score_Lo], ax
+    adc [Score_Hi], dx
+    cmp word [Score_Hi], 000Fh
+    jb near Score_Ok
+    ja near Score_Clamp
+    cmp word [Score_Lo], 423Fh
+    jbe near Score_Ok
+Score_Clamp:
+    mov word [Score_Hi], 000Fh
+    mov word [Score_Lo], 423Fh
+Score_Ok:
+    pop dx
+    pop ax
+    pop bp
+    ret 4
+	; Increment coin counter and award an extra life at 100 coins.
+Add_Coin:
+    inc byte [Coins]
+    cmp byte [Coins], MAX_COINS
+    jb near Coin_Done
+    mov byte [Coins], 0
+    cmp byte [Lives], MAX_LIVES
+    jae near Coin_Done
+    inc byte [Lives]
+Coin_Done:
+    ret
+
+	
+	
 ; incomplete code
 
 Draw_Map:
