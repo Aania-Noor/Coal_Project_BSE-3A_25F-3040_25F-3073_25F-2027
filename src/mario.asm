@@ -1149,8 +1149,324 @@ Mush_Check_Pit:
     mov byte [Mush_Active], 0
 Mush_Done:
     ret
-	; incomplete code
-	Draw_Hud:
+	
+Update_Enemies:
+    mov cx, MAX_ENEMIES
+    mov si, Enemy_Table
+	; Process movement and timers for each active enemy record.
+En_Loop:
+    cmp byte [si], 0
+    je near Next_En
+    mov ax, [si+2]
+    mov bx, [Camera_X]
+    add bx, 336
+    cmp ax, bx
+    jg near Next_En
+    cmp byte [si+1], 0
+    jne near En_Active
+    mov byte [si+1], 1
+	; Switch enemy state from dormant to active once near the visible screen.
+En_Active:
+    cmp byte [si], 1
+    jne near En_Move
+    cmp byte [si+1], 2
+    jne near En_Move
+    dec byte [si+7]
+    jnz near Next_En
+    mov byte [si], 0
+    jmp Next_En
+	; Update enemy horizontal movement or sliding shell velocity.
+En_Move:
+    cmp byte [si+1], 2
+    je near En_Shell_Grace
+    movsx ax, byte [si+6]
+    cmp byte [si+1], 3
+    jne near En_Apply_X
+    imul ax, 3
+En_Apply_X:
+    add [si+2], ax
+    mov ax, [si+2]
+    cmp ax, 0
+    jle near En_Turn_Right
+    cmp ax, [Camera_X]
+    jle near En_Turn_Right
+    cmp ax, 944
+    jge near En_Turn_Left
+    jmp En_Wall_Chk
+	; Reverse enemy direction to face right.
+En_Turn_Right:
+    mov byte [si+6], 1
+    jmp En_Wall_Chk
+	; Reverse enemy direction to face left.
+En_Turn_Left:
+    mov byte [si+6], -1
+En_Wall_Chk:
+    mov ax, [si+2]
+    add ax, 8
+    mov bx, [si+4]
+    add bx, 8
+    call Test_Solid_At
+    cmp al, 1
+    jne near En_Edge_Check
+    neg byte [si+6]
+    jmp En_Gravity
+	; Check for platform edges ahead so Koopas turn around instead of falling.
+En_Edge_Check:
+    mov ax, [si+2]
+    add ax, 2
+    cmp byte [si+6], 1
+    jne near En_Edge_Test
+    add ax, 12
+En_Edge_Test:
+    mov bx, [si+4]
+    add bx, 18
+    call Test_Solid_At
+    cmp al, 1
+    je near En_Gravity
+    neg byte [si+6]
+	; Apply downward gravity and snap the enemy onto solid tiles.
+En_Gravity:
+    add word [si+4], 2
+    mov ax, [si+2]
+    add ax, 8
+    mov bx, [si+4]
+    add bx, TILE_SIZE
+    call Test_Solid_At
+    cmp al, 1
+    jne near En_Pit_Chk
+    and word [si+4], 0FFF0h
+	; Remove the enemy record if it falls into a pit below the map.
+En_Pit_Chk:
+    cmp word [si+4], LEVEL_H
+    jl near En_Shell_Grace
+    mov byte [si], 0
+    jmp Next_En
+	; Decrement the kick grace timer so a kicked shell does not immediately hurt Mario.
+En_Shell_Grace:
+    cmp byte [si+7], 0
+    je near Next_En
+    dec byte [si+7]
+	; Advance SI to the next 8 byte enemy record.
+Next_En:
+    add si, 8
+    dec cx
+    jnz near En_Loop
+    ret
+	; Check collisions between Mario and the mushroom power-up or active enemies.
+Check_Entities:
+    cmp byte [Mush_Active], 1
+    jne near Check_En_Overlap
+    mov ax, [Mario_X]
+    sub ax, [Mush_X]
+    cmp ax, -14
+    jl near Check_En_Overlap
+    cmp ax, 14
+    jg near Check_En_Overlap
+    mov ax, [Mario_Y]
+    sub ax, [Mush_Y]
+    cmp ax, -16
+    jl near Check_En_Overlap
+    cmp ax, TILE_SIZE
+    jg near Check_En_Overlap
+    mov byte [Mush_Active], 0
+    mov ax, 1000
+    call Spawn_Popup
+    push 0
+    push 1000
+    call Add_Score32
+    cmp byte [Mario_Hp], 1
+    jne near Check_En_Overlap
+    mov byte [Mario_Hp], 2
+    sub word [Mario_Y], TILE_SIZE
+Check_En_Overlap:
+    mov cx, MAX_ENEMIES
+    mov si, Enemy_Table
+En_Col_Loop:
+    cmp byte [si], 0
+    je near Next_En_Col
+    cmp byte [si], 1
+    jne near En_Is_Koopa
+    cmp byte [si+1], 2
+    je near Next_En_Col
+	; Handle Koopa Troopa and shell collision states.
+En_Is_Koopa:
+    mov ax, [Mario_X]
+    sub ax, [si+2]
+    cmp ax, -12
+    jl near Next_En_Col
+    cmp ax, 12
+    jg near Next_En_Col
+    mov bx, TILE_SIZE
+    cmp byte [Mario_Hp], 2
+    jne near En_Y_Test
+    mov bx, 32
+	; Compute vertical distance between Mario's feet and the enemy's top edge.
+En_Y_Test:
+    mov ax, [Mario_Y]
+    add ax, bx
+    sub ax, [si+4]
+    cmp ax, 4
+    jl near Next_En_Col
+    cmp ax, TILE_SIZE
+    jg near Next_En_Col
+    cmp byte [si], 2
+    jne near Test_Stomp
+    cmp byte [si+1], 2
+    jne near Test_Stomp
+    mov byte [si+1], 3
+    mov byte [si+7], 10
+    mov byte [si+6], 1
+    mov ax, [Mario_X]
+    cmp ax, [si+2]
+    jl near Kick_Right
+    mov byte [si+6], -1
+Kick_Right:
+    mov ax, 400
+    call Spawn_Popup
+    push 0
+    push 400
+    call Add_Score32
+    jmp Next_En_Col
+	; Check if Mario is falling onto the enemy to perform a stomp bounce.
+Test_Stomp:
+    cmp word [Mario_Vy], 0
+    jle near Hurt_Mario
+    mov word [Mario_Vy], -768
+    call Award_Stomp_Points
+    cmp byte [si], 1
+    jne near Stomp_Koopa
+    mov byte [si+1], 2
+    mov byte [si+7], 30
+    jmp Next_En_Col
+	; Turn a stomped Koopa Troopa into a stationary shell.
+Stomp_Koopa:
+    mov byte [si+1], 2
+    mov byte [si+7], 10
+    jmp Next_En_Col
+	; Shrink Super Mario with invulnerability frames or kill Small Mario on side contact.
+Hurt_Mario:
+    cmp byte [si+7], 0
+    jne near Next_En_Col
+    cmp byte [Mario_Invuln], 0
+    jne near Next_En_Col
+    cmp byte [Mario_Hp], 2
+    jne near Kill_Mario
+    mov byte [Mario_Hp], 1
+    add word [Mario_Y], TILE_SIZE
+    mov byte [Mario_Invuln], 60
+    jmp Next_En_Col
+	; Trigger Mario's death sequence when hit at 1 HP.
+Kill_Mario:
+    mov byte [Death_Pit], 0
+    call Trigger_Death
+    ret
+Next_En_Col:
+    add si, 8
+    dec cx
+    jnz near En_Col_Loop
+    ret
+Award_Stomp_Points:
+    xor bx, bx
+    mov bl, [Stomp_Chain]
+    cmp bl, 10
+    jae near Stomp_1up
+    shl bx, 1
+    mov ax, [Stomp_Table + bx]
+    call Spawn_Popup
+    push 0
+    push ax
+    call Add_Score32
+    inc byte [Stomp_Chain]
+    ret
+	; Grant an extra life when the consecutive stomp chain reaches 10 or more.
+Stomp_1up:
+    inc byte [Lives]
+    ret
+; Scene Rendering, Clouds Scenery, Hud and Font
+
+
+
+
+
+
+
+Draw_Mushroom:
+    cmp byte [Mush_Active], 1
+    jne near Draw_Mush_Done
+    mov ax, [Mush_X]
+    sub ax, [Camera_X]
+    push ax
+    push word [Mush_Y]
+    push Spr_Mush_Unique
+    push 0
+    call Draw_Sprite
+Draw_Mush_Done:
+    ret
+Draw_Enemies:
+    mov cx, MAX_ENEMIES
+    mov si, Enemy_Table
+	; Loop through all eight enemy slots to render visible enemies.
+Draw_En_Loop:
+    cmp byte [si], 0
+    je near Skip_Draw_En
+    mov ax, [si+2]
+    sub ax, [Camera_X]
+    cmp ax, -16
+    jl near Skip_Draw_En
+    cmp ax, SCREEN_W
+    jg near Skip_Draw_En
+    mov bx, Spr_Goomba
+    cmp byte [si], 2
+    je near Draw_Check_Koopa
+    cmp byte [si+1], 2
+    jne near Do_Draw_En
+    mov bx, Spr_Goomba_Flat
+    jmp Do_Draw_En
+Draw_Check_Koopa:
+    mov bx, Spr_Koopa_Unique
+    cmp byte [si+1], 2
+    jb near Do_Draw_En
+    mov bx, Spr_Shell_Unique
+Do_Draw_En:
+    push ax
+    push word [si+4]
+    push bx
+    push 0
+    call Draw_Sprite
+Skip_Draw_En:
+    add si, 8
+    dec cx
+    jnz near Draw_En_Loop
+    ret
+Draw_Mario:
+    test byte [Mario_Invuln], 1
+    jnz near Draw_Mario_Done
+    mov ax, [Mario_X]
+    sub ax, [Camera_X]
+    xor dx, dx
+    mov dl, [Mario_Facing]
+    mov si, Spr_Mario_Small
+    cmp byte [Mario_On_Gnd], 0
+    jne .small_ok
+    mov si, Spr_Mario_Jump
+.small_ok:
+    cmp byte [Mario_Hp], 2
+    jne near Do_Draw_Mario
+    or dl, 2
+    mov si, Spr_Mario_Super
+    cmp byte [Mario_On_Gnd], 0
+    jne near Do_Draw_Mario
+    mov si, Spr_Super_Jump
+Do_Draw_Mario:
+    push ax
+    push word [Mario_Y]
+    push si
+    push dx
+    call Draw_Sprite
+Draw_Mario_Done:
+    ret
+	; Draw the top black HUD bar showing score, coins, world, timer, lives, and hearts.
+Draw_Hud:
     push 0
     push 0
     push SCREEN_W
