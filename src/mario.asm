@@ -532,8 +532,262 @@ Not_Solid:
     xor al, al
     pop di
     ret
+	; incomplete code
+	Draw_Hud:
+    push 0
+    push 0
+    push SCREEN_W
+    push TILE_SIZE
+    push COL_BLACK
+    call Fill_Rect
+    push 8
+    push 1
+    push COL_WHITE
+    push Str_Hud_Score
+    call Draw_String
+    push 8
+    push 8
+    push COL_WHITE
+    call Draw_Score6
+    push 72
+    push 1
+    push COL_WHITE
+    push Str_Hud_Coins
+    call Draw_String
+    push 72
+    push 8
+    push COL_YELLOW
+    push 120
+    call Draw_Char
+    xor ax, ax
+    mov al, [Coins]
+    push 80
+    push 8
+    push COL_WHITE
+    push ax
+    push 2
+    call Draw_Number
+    push 128
+    push 1
+    push COL_WHITE
+    push Str_Hud_World
+    call Draw_String
+    push 132
+    push 8
+    push COL_WHITE
+    push Str_W11
+    call Draw_String
+    push 184
+    push 1
+    push COL_WHITE
+    push Str_Hud_Time
+    call Draw_String
+    push 188
+    push 8
+    push COL_WHITE
+    push word [Game_Time]
+    push 3
+    call Draw_Number
+    push 232
+    push 1
+    push COL_WHITE
+    push Str_Hud_Lives
+    call Draw_String
+    push 236
+    push 8
+    push COL_WHITE
+    push 120
+    call Draw_Char
+    xor ax, ax
+    mov al, [Lives]
+    push 244
+    push 8
+    push COL_WHITE
+    push ax
+    push 1
+    call Draw_Number
+    push 272
+    push 1
+    push COL_WHITE
+    push Str_Hud_Hp
+    call Draw_String
+    push 280
+    push 8
+    push COL_LRED
+    push 3
+    call Draw_Char
+    mov ax, COL_DGRAY
+    cmp byte [Mario_Hp], 2
+    jne near Draw_H2
+    mov ax, COL_LRED
+Draw_H2:
+    push 292
+    push 8
+    push ax
+    push 3
+    call Draw_Char
+    ret
 ;incomplete code------------	
-
+Draw_Score6:
+    push bp
+    mov bp, sp
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    mov ax, [Score_Lo]
+    mov dx, [Score_Hi]
+    mov bx, 10
+    mov cx, 6
+Sc_Div_Loop:
+    push ax
+    mov ax, dx
+    xor dx, dx
+    div bx
+    mov si, ax
+    pop ax
+    div bx
+    push dx
+    mov dx, si
+    loop Sc_Div_Loop
+    mov cx, 6
+    mov bx, [bp+8]
+Sc_Prt_Loop:
+    pop ax
+    add al, 48
+    push bx
+    push word [bp+6]
+    push word [bp+4]
+    push ax
+    call Draw_Char
+    add bx, 8
+    loop Sc_Prt_Loop
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    pop bp
+    ret 6
+	; Convert a 16 bit integer into a fixed number of zero padded decimal digits.
+Draw_Number:
+    push bp
+    mov bp, sp
+    push ax
+    push bx
+    push cx
+    push dx
+    mov ax, [bp+6]
+    mov cx, [bp+4]
+    mov bx, 10
+Num_Div_Loop:
+    xor dx, dx
+    div bx
+    push dx
+    loop Num_Div_Loop
+    mov cx, [bp+4]
+    mov bx, [bp+12]
+	; Pop remainders in reverse order and draw each digit character.
+Num_Prt_Loop:
+    pop ax
+    add al, 48
+    push bx
+    push word [bp+10]
+    push word [bp+8]
+    push ax
+    call Draw_Char
+    add bx, 8
+    loop Num_Prt_Loop
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    pop bp
+    ret 10
+	; Render an 8x8 ASCII character using the ROM BIOS font table at F000h:FA6Eh.
+Draw_Char:
+    push bp
+    mov bp, sp
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push ds
+    push es
+    mov es, [Buffer_Seg]
+    mov ax, 0F000h
+    mov ds, ax
+    xor bx, bx
+    mov bl, [bp+4]
+    shl bx, 3
+    mov si, 0FA6Eh
+    add si, bx
+    mov di, [bp+8]
+    mov ax, di
+    shl di, 8
+    shl ax, 6
+    add di, ax
+    add di, [bp+10]
+    mov dl, [bp+6]
+    mov cx, 8
+Ch_Row_Loop:
+    lodsb
+    push cx
+    push di
+    mov cx, 8
+Ch_Col_Loop:
+    shl al, 1
+    jnc near Ch_Skip_Px
+    mov [es:di], dl
+Ch_Skip_Px:
+    inc di
+    loop Ch_Col_Loop
+    pop di
+    pop cx
+    add di, SCREEN_W
+    loop Ch_Row_Loop
+    pop es
+    pop ds
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    pop bp
+    ret 8
+	; Draw a null terminated ASCII string horizontally using Draw_Char.
+Draw_String:
+    push bp
+    mov bp, sp
+    push ax
+    push bx
+    push si
+    mov bx, [bp+10]
+    mov si, [bp+4]
+	; Read the next character from the string until the null terminator is reached.
+Str_Loop:
+    lodsb
+    or al, al
+    jz near Str_Done
+    xor ah, ah
+    push bx
+    push word [bp+8]
+    push word [bp+6]
+    push ax
+    call Draw_Char
+    add bx, 8
+    jmp Str_Loop
+	; Restore registers and return from string drawing.
+Str_Done:
+    pop si
+    pop bx
+    pop ax
+    pop bp
+    ret 8
 ; SPRITES
 ; Small Mario standing sprite (16x16) in detailed NES style.
 Spr_Mario_Small:
