@@ -134,7 +134,112 @@ Check_St_Over:
     cmp bl, ST_GAMEOVER
     jne near Main_Loop
     jmp State_Gameover
-; interrupts remaining
+	; Interrupts (INT 09h Keyboard & INT 08h Timer)
+Hook_Ints:
+    push ax
+    push bx
+    push dx
+    push es
+    mov ax, 3509h
+    int 21h
+    mov [Old_Int09_Off], bx
+    mov [Old_Int09_Seg], es
+    mov ax, 2509h
+    mov dx, Key_Handler
+    int 21h
+    mov ax, 3508h
+    int 21h
+    mov [Old_Int08_Off], bx
+    mov [Old_Int08_Seg], es
+    mov ax, 2508h
+    mov dx, Timer_Handler
+    int 21h
+    cli
+    mov al, 36h
+    out 43h, al
+    mov al, 00h
+    out 40h, al
+    mov al, 80h
+    out 40h, al
+    sti
+    pop es
+    pop dx
+    pop bx
+    pop ax
+    ret
+	; Restore original BIOS timer rate and interrupt vectors before exit.
+Unhook_Ints:
+    push ax
+    push dx
+    push ds
+    cli
+    mov al, 36h
+    out 43h, al
+    xor al, al
+    out 40h, al
+    out 40h, al
+    sti
+    mov dx, [Old_Int08_Off]
+    mov ds, [Old_Int08_Seg]
+    mov ax, 2508h
+    int 21h
+    mov dx, [cs:Old_Int09_Off]
+    mov ds, [cs:Old_Int09_Seg]
+    mov ax, 2509h
+    int 21h
+    pop ds
+    pop dx
+    pop ax
+    ret
+	; Custom INT 09h handler to track key presses and releases.
+Key_Handler:
+    push ax
+    push bx
+    push ds
+    mov ax, cs
+    mov ds, ax
+    in al, 60h
+    cmp al, 0E0h
+    je near Key_Eoi
+    mov bl, al
+    and bl, 7Fh
+    xor bh, bh
+    test al, 80h
+    jnz near Key_Up_Event
+    mov byte [Key_Table + bx], 1
+    jmp Key_Eoi
+	; Mark key as released (0) in the key state table.
+Key_Up_Event:
+    mov byte [Key_Table + bx], 0
+	
+Key_Eoi:
+    mov al, 20h
+    out 20h, al
+    pop ds
+    pop bx
+    pop ax
+    iret
+	; Custom INT 08h handler to drive game ticks and chain to BIOS.
+Timer_Handler:
+    push ax
+    push ds
+    mov ax, cs
+    mov ds, ax
+    inc byte [Tick_Flag]
+    inc byte [Pit_Div]
+    test byte [Pit_Div], 1
+    jnz near Skip_Old_Timer
+    pop ds
+    pop ax
+    jmp far [cs:Old_Int08_Off]
+	; Send EOI manually on odd ticks without calling the BIOS timer.
+Skip_Old_Timer:
+    mov al, 20h
+    out 20h, al
+    pop ds
+    pop ax
+    iret
+; game states
 Exit_Dos:
     call Unhook_Ints
     mov ax, 0003h
