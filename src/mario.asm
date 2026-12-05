@@ -301,7 +301,95 @@ Coin_Done:
 	
 	
 ; incomplete code
-
+Render_Scene:
+    push COL_SKY
+    call Clear_Buffer
+    call Draw_Scenery
+    call Draw_Map
+    call Draw_Mushroom
+    call Draw_Enemies
+    call Draw_Mario
+    call Draw_Popup
+    call Draw_Hud
+    ret
+Draw_Scenery:
+    mov ax, [Camera_X]
+    shr ax, 1
+    mov bx, 64
+    sub bx, ax
+    push bx
+    push 30
+    call Draw_Cloud
+    mov ax, [Camera_X]
+    shr ax, 1
+    mov bx, 210
+    sub bx, ax
+    push bx
+    push 44
+    call Draw_Cloud
+    mov ax, [Camera_X]
+    shr ax, 1
+    mov bx, 360
+    sub bx, ax
+    push bx
+    push 28
+    call Draw_Cloud
+    mov ax, [Camera_X]
+    shr ax, 1
+    mov bx, 510
+    sub bx, ax
+    push bx
+    push 40
+    call Draw_Cloud
+    mov bx, 912
+    sub bx, [Camera_X]
+    cmp bx, SCREEN_W
+    jg near Scenery_Done
+    cmp bx, -48
+    jl near Scenery_Done
+    push bx
+    push 112
+    push 36
+    push 48
+    push COL_RED
+    call Fill_Rect
+    mov ax, bx
+    add ax, 12
+    push ax
+    push 136
+    push 12
+    push 24
+    push COL_BLACK
+    call Fill_Rect
+Scenery_Done:
+    ret
+Draw_Cloud:
+    push bp
+    mov bp, sp
+    mov ax, [bp+6]
+    cmp ax, -48
+    jl near Cloud_Done
+    cmp ax, SCREEN_W
+    jg near Cloud_Done
+    push ax
+    push word [bp+4]
+    push 36
+    push 10
+    push COL_WHITE
+    call Fill_Rect
+    mov ax, [bp+6]
+    add ax, 6
+    mov bx, [bp+4]
+    sub bx, 5
+    push ax
+    push bx
+    push 24
+    push 6
+    push COL_WHITE
+    call Fill_Rect
+Cloud_Done:
+    pop bp
+    ret 4
 Draw_Map:
     mov ax, [Camera_X]
     shr ax, 4
