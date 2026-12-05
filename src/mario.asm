@@ -141,7 +141,49 @@ Exit_Dos:
     int 10h
     mov ax, 4C00h
     int 21h
-
+; Game reset, popups and Scoring
+New_Game:
+    mov byte [Lives], START_LIVES
+    mov word [Score_Lo], 0
+    mov word [Score_Hi], 0
+    mov byte [Coins], 0
+    call Reset_Level
+    ret
+	; Reset Mario, camera, timer, map tiles, and enemy states to initial values.
+Reset_Level:
+    mov word [Mario_X], 32
+    mov byte [Mario_X_Sub], 0
+    mov word [Mario_Y], 144
+    mov byte [Mario_Y_Sub], 0
+    mov word [Mario_Vx], 0
+    mov word [Mario_Vy], 0
+    mov byte [Mario_On_Gnd], 1
+    mov byte [Mario_Facing], 0
+    mov byte [Mario_Hp], 1
+    mov byte [Mario_Invuln], 0
+    mov byte [Stomp_Chain], 0
+    mov word [Camera_X], 0
+    mov word [Game_Time], START_TIME
+    mov byte [Sec_Ticks], 0
+    mov byte [Level_Won], 0
+    mov byte [Mush_Active], 0
+    mov byte [Popup_Timer], 0
+    push ds
+    push es
+    mov ax, cs
+    mov ds, ax
+    mov es, ax
+    mov si, Map_Original
+    mov di, Map_Working
+    mov cx, MAP_TILES
+    rep movsb
+    mov si, Enemy_Init
+    mov di, Enemy_Table
+    mov cx, 64
+    rep movsb
+    pop es
+    pop ds
+    ret
 
 ;incomplete code------------	
 
