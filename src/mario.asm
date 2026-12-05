@@ -627,6 +627,47 @@ Draw_H2:
     push 3
     call Draw_Char
     ret
+	; Graphics and text
+; Fill the entire 64,000-byte off-screen frame buffer with a solid color using REP STOSW.
+Clear_Buffer:
+    push bp
+    mov bp, sp
+    push ax
+    push cx
+    push di
+    push es
+    mov es, [Buffer_Seg]
+    xor di, di
+    mov ax, [bp+4]
+    mov ah, al
+    mov cx, SCREEN_WORDS
+    rep stosw
+    pop es
+    pop di
+    pop cx
+    pop ax
+    pop bp
+    ret 2
+	; Copy the completed off-screen frame buffer to VGA memory (0A000h) using REP MOVSW.
+Flip_Buffer:
+    push cx
+    push si
+    push di
+    push ds
+    push es
+    mov ax, VGA_SEG
+    mov es, ax
+    mov ds, [cs:Buffer_Seg]
+    xor si, si
+    xor di, di
+    mov cx, SCREEN_WORDS
+    rep movsw
+    pop es
+    pop ds
+    pop di
+    pop si
+    pop cx
+    ret
 ;incomplete code------------	
 Draw_Score6:
     push bp
