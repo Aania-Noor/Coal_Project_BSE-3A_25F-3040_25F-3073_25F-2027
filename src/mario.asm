@@ -713,6 +713,38 @@ Rect_Done:
     pop ax
     pop bp
     ret 10
+	
+		; Draw a 16x16 or 16x32 transparent sprite with edge clipping and horizontal mirroring.
+Draw_Sprite:
+    push bp
+    mov bp, sp
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    mov es, [Buffer_Seg]
+    mov si, [bp+6]
+    mov dx, TILE_SIZE
+    test word [bp+4], 2
+    jz near Spr_Start
+    mov dx, 32
+Spr_Start:
+    xor bx, bx
+Spr_Row_Loop:
+    mov ax, [bp+8]
+    add ax, bx
+    cmp ax, 0
+    jl near Spr_Next_Row
+    cmp ax, SCREEN_H
+    jge near Spr_End
+    mov di, ax
+    shl di, 8
+    shl ax, 6
+    add di, ax
+    xor cx, cx
 ;incomplete code------------	
 Draw_Score6:
     push bp
