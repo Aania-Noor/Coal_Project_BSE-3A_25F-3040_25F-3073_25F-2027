@@ -668,6 +668,51 @@ Flip_Buffer:
     pop si
     pop cx
     ret
+		; Draw a clipped solid rectangle into the off-screen frame buffer.
+Fill_Rect:
+    push bp
+    mov bp, sp
+    push ax
+    push bx
+    push cx
+    push dx
+    push di
+    push es
+    mov es, [Buffer_Seg]
+    mov dx, [bp+10]
+    mov bx, [bp+6]
+	; Loop vertically across each row of the rectangle.
+Rect_Y_Loop:
+    cmp dx, 0
+    jl near Rect_Next_Y
+    cmp dx, SCREEN_H
+    jge near Rect_Done
+    mov ax, dx
+    mov di, ax
+    shl di, 8
+    shl ax, 6
+    add di, ax
+    add di, [bp+12]
+    mov cx, [bp+8]
+    mov ax, [bp+4]
+	; Fill one horizontal scanline of pixels in the rectangle.
+Rect_X_Loop:
+    mov [es:di], al
+    inc di
+    loop Rect_X_Loop
+Rect_Next_Y:
+    inc dx
+    dec bx
+    jnz near Rect_Y_Loop
+Rect_Done:
+    pop es
+    pop di
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    pop bp
+    ret 10
 ;incomplete code------------	
 Draw_Score6:
     push bp
