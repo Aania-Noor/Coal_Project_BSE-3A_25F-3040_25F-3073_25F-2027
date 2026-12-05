@@ -403,9 +403,343 @@ Add_Coin:
 Coin_Done:
     ret
 
+	; Switch to the dying state and apply an upward hop unless Mario fell in a pit.
+Trigger_Death:
+    mov byte [Game_State], ST_DYING
+    mov byte [Seq_Timer], 54
+    cmp byte [Death_Pit], 1
+    je near Death_No_Hop
+    mov word [Mario_Vy], -1152
+    ret
+Death_No_Hop:
+    mov word [Mario_Vy], 0
+    ret
+; Mario Physics & Title Collision 
+Update_Mario:
+    mov cx, 0240h
+    mov bl, KEY_LSHIFT
+    xor bh, bh
+    cmp byte [Key_Table + bx], 1
+    jne near Check_Left_Btn
+    mov cx, 0380h
+	; Accelerate Mario to the left and clamp to the negative speed limit.
+Check_Left_Btn:
+    xor dx, dx
+    mov bl, KEY_LEFT
+    xor bh, bh
+    cmp byte [Key_Table + bx], 1
+    jne near Check_Right_Btn
+    mov dx, 1
+    mov byte [Mario_Facing], 1
+    sub word [Mario_Vx], 0038h
+    neg cx
+    cmp [Mario_Vx], cx
+    jge near Check_Right_Btn
+    mov [Mario_Vx], cx
+    neg cx
+	; Accelerate Mario to the right and clamp to the positive speed limit.
+Check_Right_Btn:
+    mov bl, KEY_RIGHT
+    xor bh, bh
+    cmp byte [Key_Table + bx], 1
+    jne near Do_Friction
+    mov dx, 1
+    mov byte [Mario_Facing], 0
+    add word [Mario_Vx], 0038h
+    cmp [Mario_Vx], cx
+    jle near Do_Friction
+    mov [Mario_Vx], cx
+Do_Friction:
+    cmp dx, 1
+    je near Check_Space_Btn
+    cmp word [Mario_Vx], 0
+    je near Check_Space_Btn
+    jg near Fric_Right
+    add word [Mario_Vx], 0048h
+    cmp word [Mario_Vx], 0
+    jle near Check_Space_Btn
+    mov word [Mario_Vx], 0
+    jmp Check_Space_Btn
+	; Decelerate rightward velocity toward zero.
+Fric_Right:
+    sub word [Mario_Vx], 0048h
+    cmp word [Mario_Vx], 0
+    jge near Check_Space_Btn
+    mov word [Mario_Vx], 0
+Check_Space_Btn:
+    mov bl, KEY_SPACE
+    xor bh, bh
+    cmp byte [Key_Table + bx], 1
+    jne near Cut_Jump
+    cmp byte [Mario_On_Gnd], 1
+    jne near Do_Gravity
+    mov word [Mario_Vy], -1960
+    mov byte [Mario_On_Gnd], 0
+    jmp Do_Gravity
+Cut_Jump:
+    cmp word [Mario_Vy], -512
+    jge near Do_Gravity
+    mov word [Mario_Vy], -512
+Do_Gravity:
+    add word [Mario_Vy], 0058h
+    cmp word [Mario_Vy], 0500h
+    jle near Step_X
+    mov word [Mario_Vy], 0500h
+	; Move Mario horizontally using 8.8 fixed-point arithmetic and clamp to screen edges.
+Step_X:
+    mov ax, [Mario_Vx]
+    xor bx, bx
+    mov bl, [Mario_X_Sub]
+    add bx, ax
+    mov [Mario_X_Sub], bl
+    mov al, bh
+    cbw
+    add [Mario_X], ax
+    mov ax, [Camera_X]
+    cmp [Mario_X], ax
+    jge near Clamp_Right_Wall
+    mov [Mario_X], ax
+    mov byte [Mario_X_Sub], 0
+    mov word [Mario_Vx], 0
+	;Prevent Mario from walking past the right end of the level
+Clamp_Right_Wall:
+    cmp word [Mario_X], 944
+    jle near Check_Horiz_Tiles
+    mov word [Mario_X], 944
+    mov word [Mario_Vx], 0
+Check_Horiz_Tiles:
+    cmp word [Mario_Vx], 0
+    je near Step_Y
+    jl near Check_Left_Wall
+    ; Right wall check: Head (Y+2), Waist (Y+16 if Super), Foot (Y+14 or Y+30)
+    mov ax, [Mario_X]
+    add ax, 13
+    mov bx, [Mario_Y]
+    add bx, 2
+    call Test_Solid_At
+    cmp al, 1
+    je near Hit_Right_Wall
+    cmp byte [Mario_Hp], 2
+    jne near Test_R_Foot_Small
+    mov ax, [Mario_X]
+    add ax, 13
+    mov bx, [Mario_Y]
+    add bx, 16
+    call Test_Solid_At
+    cmp al, 1
+    je near Hit_Right_Wall
+    mov ax, [Mario_X]
+    add ax, 13
+    mov bx, [Mario_Y]
+    add bx, 30
+    call Test_Solid_At
+    cmp al, 1
+    je near Hit_Right_Wall
+    jmp Step_Y
+	; Check foot-level right wall collision for Small Mario.
+Test_R_Foot_Small:
+    mov ax, [Mario_X]
+    add ax, 13
+    mov bx, [Mario_Y]
+    add bx, 14
+    call Test_Solid_At
+    cmp al, 1
+    jne near Step_Y
+Hit_Right_Wall:
+    mov ax, [Mario_X]
+    add ax, 13
+    and ax, 0FFF0h
+    sub ax, 14
+    mov [Mario_X], ax
+    mov word [Mario_Vx], 0
+    jmp Step_Y
+Check_Left_Wall:
+    ; Left wall check: Head (Y+2), Waist (Y+16 if Super), Foot (Y+14 or Y+30)
+    mov ax, [Mario_X]
+    add ax, 2
+    mov bx, [Mario_Y]
+    add bx, 2
+    call Test_Solid_At
+    cmp al, 1
+    je near Hit_Left_Wall
+    cmp byte [Mario_Hp], 2
+    jne near Test_L_Foot_Small
+    mov ax, [Mario_X]
+    add ax, 2
+    mov bx, [Mario_Y]
+    add bx, 16
+    call Test_Solid_At
+    cmp al, 1
+    je near Hit_Left_Wall
+    mov ax, [Mario_X]
+    add ax, 2
+    mov bx, [Mario_Y]
+    add bx, 30
+    call Test_Solid_At
+    cmp al, 1
+    je near Hit_Left_Wall
+    jmp Step_Y
+Test_L_Foot_Small:
+    mov ax, [Mario_X]
+    add ax, 2
+    mov bx, [Mario_Y]
+    add bx, 14
+    call Test_Solid_At
+    cmp al, 1
+    jne near Step_Y
+	; Snap Mario flush against a solid wall on his left and stop horizontal speed.
+Hit_Left_Wall:
+    mov ax, [Mario_X]
+    add ax, 2
+    and ax, 0FFF0h
+    add ax, 14
+    mov [Mario_X], ax
+    mov word [Mario_Vx], 0
+Step_Y:
+    mov ax, [Mario_Vy]
+    xor bx, bx
+    mov bl, [Mario_Y_Sub]
+    add bx, ax
+    mov [Mario_Y_Sub], bl
+    mov al, bh
+    cbw
+    add [Mario_Y], ax
+    cmp word [Mario_Vy], 0
+    jl near Check_Head_Hit
+    mov dx, TILE_SIZE
+    cmp byte [Mario_Hp], 2
+    jne near Check_Feet_Tiles
+    mov dx, 32
+Check_Feet_Tiles:
+    mov ax, [Mario_X]
+    add ax, 3
+    mov bx, [Mario_Y]
+    add bx, dx
+    call Test_Solid_At
+    cmp al, 1
+    je near Landed_On_Tile
+    mov ax, [Mario_X]
+    add ax, 12
+    mov bx, [Mario_Y]
+    add bx, dx
+    call Test_Solid_At
+    cmp al, 1
+    je near Landed_On_Tile
+    mov byte [Mario_On_Gnd], 0
+    jmp Check_Map_Pickups
+	; Snap Mario onto the top of solid ground, reset vertical speed, and clear stomp chain.
+Landed_On_Tile:
+    mov ax, [Mario_Y]
+    add ax, dx
+    and ax, 0FFF0h
+    sub ax, dx
+    mov [Mario_Y], ax
+    mov byte [Mario_Y_Sub], 0
+    mov word [Mario_Vy], 0
+    mov byte [Mario_On_Gnd], 1
+    mov byte [Stomp_Chain], 0
+    jmp Check_Map_Pickups
+Check_Head_Hit:
+    mov ax, [Mario_X]
+    add ax, 8
+    mov bx, [Mario_Y]
+    call Test_Solid_At
+    cmp al, 1
+    jne near Check_Map_Pickups
+    mov ax, [Mario_Y]
+    and ax, 0FFF0h
+    add ax, TILE_SIZE
+    mov [Mario_Y], ax
+    mov word [Mario_Vy], 0
+    mov ax, [Mario_X]
+    add ax, 8
+    mov bx, [Mario_Y]
+    sub bx, 2
+    call Hit_Block_At
+	; Check for overlapping map coins or flagpole tiles at Mario's body points.
+Check_Map_Pickups:
+    mov ax, [Mario_X]
+    add ax, 8
+    mov bx, [Mario_Y]
+    add bx, 8
+    call Check_Single_Pickup
+    cmp byte [Level_Won], 1
+    je near Pickup_Done
+    mov ax, [Mario_X]
+    add ax, 13
+    mov bx, [Mario_Y]
+    add bx, 12
+    call Check_Single_Pickup
+Pickup_Done:
+    ret
+Check_Single_Pickup:
+    call Get_Tile_Index
+    cmp di, MAP_TILES
+    jae near Single_Pick_Done
+    mov al, [Map_Working + di]
+    cmp al, 11
+    jne near Check_Flag_Tile
+    mov byte [Map_Working + di], 0
+    call Add_Coin
+    mov ax, 200
+    call Spawn_Popup
+    push 0
+    push 200
+    call Add_Score32
+    jmp Single_Pick_Done
+	; Handle flagpole contact and award points based on Mario's vertical height.
+Check_Flag_Tile:
+    cmp al, 12
+    jne near Single_Pick_Done
+    mov byte [Level_Won], 1
+    mov ax, [Mario_Y]
+    sar ax, 4
+    cmp ax, 3
+    jle near Flag_5000
+    cmp ax, 4
+    je near Flag_2000
+    cmp ax, 5
+    je near Flag_800
+    cmp ax, 7
+    jle near Flag_400
+    mov ax, 100
+    call Spawn_Popup
+    push 0
+    push 100
+    call Add_Score32
+    jmp Single_Pick_Done
 	
+	; Award points for touching the section of the flagpole.
 	
-; incomplete code
+Flag_5000:
+    mov ax, 5000
+    call Spawn_Popup
+    push 0
+    push 5000
+    call Add_Score32
+    jmp Single_Pick_Done
+Flag_2000:
+    mov ax, 2000
+    call Spawn_Popup
+    push 0
+    push 2000
+    call Add_Score32
+    jmp Single_Pick_Done
+Flag_800:
+    mov ax, 800
+    call Spawn_Popup
+    push 0
+    push 800
+    call Add_Score32
+    jmp Single_Pick_Done
+Flag_400:
+    mov ax, 400
+    call Spawn_Popup
+    push 0
+    push 400
+    call Add_Score32
+Single_Pick_Done:
+    ret
 Render_Scene:
     push COL_SKY
     call Clear_Buffer
