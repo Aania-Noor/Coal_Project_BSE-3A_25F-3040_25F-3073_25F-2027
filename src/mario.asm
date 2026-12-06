@@ -1645,8 +1645,10 @@ En_Wall_Chk:
     jne near En_Edge_Check
     neg byte [si+6]
     jmp En_Gravity
-	; Check for platform edges ahead so Koopas turn around instead of falling.
+	; Koopas (walking and sliding shells) turn around at platform edges; Goombas walk off and fall.
 En_Edge_Check:
+    cmp byte [si], 2
+    jne near En_Gravity
     mov ax, [si+2]
     add ax, 2
     cmp byte [si+6], 1
@@ -1673,9 +1675,51 @@ En_Gravity:
 	; Remove the enemy record if it falls into a pit below the map.
 En_Pit_Chk:
     cmp word [si+4], LEVEL_H
-    jl near En_Shell_Grace
+    jl near En_Shell_Hit_Chk
     mov byte [si], 0
     jmp Next_En
+	; If this enemy is a sliding shell (type 2, state 3), kill any overlapping active enemy for +500 points.
+En_Shell_Hit_Chk:
+    cmp byte [si], 2
+    jne near En_Shell_Grace
+    cmp byte [si+1], 3
+    jne near En_Shell_Grace
+    push cx
+    push di
+    mov cx, MAX_ENEMIES
+    mov di, Enemy_Table
+Shell_Kill_Loop:
+    cmp di, si
+    je near Next_Shell_Target
+    cmp byte [di], 0
+    je near Next_Shell_Target
+    mov ax, [si+2]
+    sub ax, [di+2]
+    cmp ax, -14
+    jl near Next_Shell_Target
+    cmp ax, 14
+    jg near Next_Shell_Target
+    mov ax, [si+4]
+    sub ax, [di+4]
+    cmp ax, -14
+    jl near Next_Shell_Target
+    cmp ax, 14
+    jg near Next_Shell_Target
+    ; Kill target enemy and award 500 points
+    mov byte [di], 0
+    mov ax, 500
+    mov bx, [di+2]
+    mov dx, [di+4]
+    call Spawn_Popup_At
+    push 0
+    push 500
+    call Add_Score32
+Next_Shell_Target:
+    add di, 8
+    dec cx
+    jnz near Shell_Kill_Loop
+    pop di
+    pop cx
 	; Decrement the kick grace timer so a kicked shell does not immediately hurt Mario.
 En_Shell_Grace:
     cmp byte [si+7], 0
@@ -2765,11 +2809,11 @@ Map_Original:
     db 8, 9
     times 21 db 0
     db 10, 10, 10, 0, 0, 12, 0, 0, 0
-    ; Row 9  : Pipe 1 (18..19), Block after Pit 1 (24), Pipe 2 (28..29), Block after Pit 2 (41), Stairs (50..53), Flag base (56)
+   ; Row 9  : Pipe 1 (18..19), Open ledge after Pit 1 (24), Pipe 2 (28..29), Block after Pit 2 (41), Stairs (50..53), Flag base (56)
     times 18 db 0
     db 8, 9
     times 4 db 0
-    db 5
+    db 0
     times 3 db 0
     db 8, 9
     times 11 db 0
