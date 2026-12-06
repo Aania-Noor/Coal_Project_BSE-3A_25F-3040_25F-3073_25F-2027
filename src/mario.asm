@@ -2153,7 +2153,6 @@ Spr_End:
     ret 8
 	; Convert the 32 bit score into six zero padded decimal digits and draw them.
 
-;incomplete code------------	
 Draw_Score6:
     push bp
     mov bp, sp
